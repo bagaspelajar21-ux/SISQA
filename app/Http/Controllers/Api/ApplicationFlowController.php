@@ -85,14 +85,20 @@ class ApplicationFlowController extends Controller
             'files.*' => 'file|max:102400',
         ]);
 
-        // Auto-generate unique flow code
-        $prefix = 'FLOW';
-        $lastId = (int) ApplicationFlow::max('id') + 1;
-        $validated['flow_code'] = sprintf("%s-%04d", $prefix, $lastId);
-        while (ApplicationFlow::where('flow_code', $validated['flow_code'])->exists()) {
-            $lastId++;
-            $validated['flow_code'] = sprintf("%s-%04d", $prefix, $lastId);
-        }
+        // Auto-generate unique flow code berdasarkan nomor terbesar yang tersimpan.
+        $prefix = 'FLOW-';
+
+        $existingCodes = ApplicationFlow::withTrashed()
+            ->where('flow_code', 'like', $prefix.'%')
+            ->pluck('flow_code');
+
+        $lastNumber = $existingCodes->map(function ($code) use ($prefix) {
+            $number = substr($code, strlen($prefix));
+
+            return ctype_digit($number) ? (int) $number : 0;
+        })->max() ?? 0;
+
+        $validated['flow_code'] = sprintf('FLOW-%04d', $lastNumber + 1);
 
         $validated['created_by'] = $user->id;
         $validated['version'] = $validated['version'] ?? '1.0';
@@ -296,6 +302,7 @@ class ApplicationFlowController extends Controller
             ]);
             $uploaded[] = $f;
         }
+
         return $uploaded;
     }
 
